@@ -1,12 +1,12 @@
 # PayFlow QA Automation
 
-Playwright and TypeScript tests for practicing UI, API, and network-level QA automation. The current UI tests use the Sauce Demo site (`https://www.saucedemo.com`), and the API client uses JSONPlaceholder as a mock REST API. The examples use synthetic test data; this repository does not currently connect to a real PayFlow service or database.
+Playwright and TypeScript test automation demonstrating UI, API, and network-level quality engineering. The UI suite targets [Sauce Demo](https://www.saucedemo.com/), and the API client uses [JSONPlaceholder](https://jsonplaceholder.typicode.com/) as a mock REST service. Scenarios use synthetic test data; this repository does not connect to a live PayFlow environment or database.
 
 ## Requirements
 
-- Node.js 22 (used by the CI pipelines)
-- npm
-- Playwright's Chromium browser for local test runs
+- **Node.js 22**, aligned with the CI pipelines
+- **npm**
+- **Playwright Chromium** browser for local execution
 
 Install dependencies and the browser once after cloning:
 
@@ -18,49 +18,87 @@ npx playwright install chromium
 ## Run the tests
 
 ```bash
-npm test                         # Run all configured projects
-npm run test:smoke               # Run tests tagged @smoke
-npm run test:failed              # Re-run the last failed tests
-npx playwright test --project=chromium
-npm run report                   # Open the HTML report after a run
+npm test                                  # Run desktop Chromium and mobile Chrome
+npm run test:smoke                        # Run tests tagged @smoke
+npx playwright test --grep "@regression"  # Run tests tagged @regression
+npm run test:failed                       # Re-run previously failed tests
+npx playwright test --project=chromium    # Run desktop Chromium only (GitHub Actions project)
+npm run report                            # Open the most recent HTML report
 ```
 
-The configured projects are desktop Chromium and mobile Chrome. Set `BASE_URL` to point the UI tests at another compatible target; it defaults to `https://www.saucedemo.com`. For example, in PowerShell:
+The HTML report is also configured to open automatically after each test run. Reports are written to `playwright-report/`; failure diagnostics are written to `test-results/`.
 
-```powershell
-$env:BASE_URL = 'https://your-test-environment.example'
-npm test
+### Environment overrides
+
+- **UI base URL (`BASE_URL`):** Defaults to `https://www.saucedemo.com`. In PowerShell, set a different compatible test URL with:
+
+  ```powershell
+  $env:BASE_URL = 'https://your-test-environment.example'
+  npm test
+  ```
+
+- **API base URL:** Defaults to `https://jsonplaceholder.typicode.com` in `utils/APIClient.ts`. `ApiClient` also accepts a custom base URL when instantiated.
+
+### Run with Docker
+
+```bash
+docker build -t payflow-qa-automation .
+docker run --rm payflow-qa-automation
 ```
 
-The API client currently targets `https://jsonplaceholder.typicode.com` by default. Change its default in `utils/APIClient.ts` or pass a different base URL when constructing `ApiClient` if your test environment provides a compatible API.
+The container uses the Playwright Chromium project defined in `Dockerfile`.
+
+## AI-assisted test authoring (Playwright MCP + Copilot)
+
+`.vscode/mcp.json` configures the `@playwright/mcp` server for local browser inspection from VS Code:
+
+- **Local authoring:** Use Playwright MCP to inspect the live application's accessibility tree and DOM, then ground Page Object selectors and test interactions in observed UI behavior.
+- **CI execution:** CI runs the reviewed TypeScript specs directly and does not start the local MCP server. Generated `.playwright-mcp/` inspection artifacts are ignored by Git.
+
+MCP inspection supports test authoring; it does not replace the deterministic Playwright test suite.
+
+## Current test coverage
+
+`tests/payflow.spec.ts` includes:
+
+- Invalid-login validation and an authenticated cart-add smoke check.
+- A regression flow that adds the backpack, opens the cart, removes the item, and verifies that the cart badge disappears and the cart list is empty.
+- A mock API create/read check using JSONPlaceholder.
+- A network-interception check that blocks PNG requests while verifying that products remain visible.
+
+The `authenticatedSession` fixture logs in with the Sauce Demo `standard_user` account. UI selectors and actions for login, inventory, and cart flows are encapsulated in the Page Object classes under `pages/`.
 
 ## Repository layout
 
-| Folder | Contents |
+| Folder or file | Contents |
 | --- | --- |
 | `.github/workflows/` | GitHub Actions workflow for installing dependencies, running Chromium tests, and uploading reports and failure artifacts. |
-| `ci-templates/` | Jenkins and Azure Pipelines examples for running the suite in CI. |
-| `docs/` | QA workflow notes, including AI-assisted test design, synthetic scenarios, and verification guidance; also contains documentation assets. |
-| `fixtures/` | Shared Playwright fixtures for page objects, API access, and pre-authenticated browser sessions. |
-| `pages/` | Page objects that centralize UI locators and interactions. |
-| `sql/` | Example SQL integrity checks for transaction persistence, duplicate processing, and rejected requests. The scripts are illustrative and are not executed by the Playwright suite. |
-| `tests/` | Playwright test cases covering UI, API, and network behavior. |
-| `utils/` | Reusable helpers, including the API client used by the tests. |
-| `playwright-report/` | Generated HTML report output; do not edit by hand. |
-| `test-results/` | Generated test-run data and failure artifacts; do not edit by hand. |
-| `.claude/` | Optional Claude-specific project configuration, if present. |
+| `.vscode/mcp.json` | Local VS Code configuration for the `@playwright/mcp` server. |
+| `.playwright-mcp/` | Local browser-inspection artifacts; ignored by Git and not used by the test runner. |
+| `ci-templates/` | Jenkins (`Jenkinsfile`) and Azure Pipelines (`azure-pipelines.yml`) examples. |
+| `docs/` | QA workflow notes, AI-assisted test design, synthetic scenarios, and verification guidance. |
+| `fixtures/` | `testFixtures.ts` provides page objects, API client injection, and the authenticated browser session. |
+| `pages/` | Page Objects: `LoginPage.ts`, `InventoryPage.ts`, and `CartPage.ts` centralize UI locators and interactions. |
+| `sql/` | Illustrative SQL integrity checks for persistence, duplicate processing, and rejected requests; not executed by Playwright. |
+| `tests/` | `payflow.spec.ts` contains the UI, API, and network test cases. |
+| `utils/` | Reusable helpers, including `APIClient.ts`. |
+| `Dockerfile` | Container definition using the Playwright image and running the Chromium project. |
+| `playwright.config.ts` | Playwright projects, base URL, timeouts, retries, and reporters. |
+| `package.json` / `package-lock.json` | npm scripts, dependencies, and reproducible dependency versions. |
+| `playwright-report/` | Generated HTML report output; ignored by Git and not for manual editing. |
+| `test-results/` | Generated test-run data and failure artifacts; ignored by Git and not for manual editing. |
 
 ## Where to make updates
 
-- **Add or change a test scenario:** edit `tests/payflow.spec.ts`. Use `@smoke` for fast, essential checks and `@regression` for broader coverage; the smoke script and CI templates filter by these tags.
-- **Change UI selectors or login behavior:** edit `pages/LoginPage.ts`. Keep locators and page interactions in the page object rather than duplicating them in tests.
-- **Change shared setup or test data/session behavior:** edit `fixtures/testFixtures.ts`.
-- **Change API requests or response handling:** edit `utils/APIClient.ts`. Update `tests/payflow.spec.ts` as needed when the API helper's interface changes.
-- **Change browser projects, timeouts, retries, reporters, or the default UI URL:** edit `playwright.config.ts`.
-- **Change TypeScript compilation scope or compiler options:** edit `tsconfig.json`.
-- **Change installed tools or npm commands:** edit `package.json`, then regenerate and commit `package-lock.json` with npm.
-- **Change SQL examples or QA workflow documentation:** edit the relevant file in `sql/` or `docs/`.
-- **Change CI execution:** edit `.github/workflows/playwright-ci.yml` for GitHub Actions, `ci-templates/Jenkinsfile` for Jenkins, or `ci-templates/azure-pipelines.yml` for Azure Pipelines. Keep the Node version, install steps, browser project, and environment variables aligned with the local setup.
-- **Change the test container:** edit `Dockerfile`.
+- **Add or update test scenarios:** edit `tests/payflow.spec.ts`. Tag critical-path checks with `@smoke` and broader coverage with `@regression`.
+- **Update UI locators or page actions:** edit `pages/LoginPage.ts`, `pages/InventoryPage.ts`, or `pages/CartPage.ts`. Keep locators in Page Objects rather than duplicating them in test specs.
+- **Update shared fixtures or authenticated setup:** edit `fixtures/testFixtures.ts`.
+- **Update API requests or response handling:** edit `utils/APIClient.ts` and adjust corresponding assertions in `tests/payflow.spec.ts`.
+- **Update browser projects, timeouts, retries, reporters, or the default UI URL:** edit `playwright.config.ts`.
+- **Update TypeScript compiler settings:** edit `tsconfig.json`.
+- **Update dependencies or npm scripts:** edit `package.json` and regenerate `package-lock.json` with npm.
+- **Update SQL examples or QA documentation:** edit files in `sql/` or `docs/`.
+- **Update CI pipelines or container setup:** edit `.github/workflows/playwright-ci.yml`, `ci-templates/Jenkinsfile`, `ci-templates/azure-pipelines.yml`, or `Dockerfile`.
+- **Update the local Playwright MCP server configuration:** edit `.vscode/mcp.json`.
 
-After changing tests or helpers, run the smallest relevant test command, then run `npm test` when practical. Reports are written to `playwright-report/`; failure diagnostics are written to `test-results/`.
+After making changes, run the smallest relevant targeted test command first, then run `npm test` before committing when practical.
