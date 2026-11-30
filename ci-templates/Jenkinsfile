@@ -1,0 +1,38 @@
+pipeline {
+  // Run on any available Jenkins agent because Playwright manages its own browser dependencies.
+  agent any
+
+  // Expose runtime choices without requiring Jenkins configuration changes or a new commit.
+  parameters {
+    string(name: 'BASE_URL', defaultValue: 'https://www.saucedemo.com', description: 'Target environment URL')
+    choice(name: 'TEST_TAG', choices: ['@smoke', '@regression'], description: 'Suite tag to run')
+  }
+
+  stages {
+    stage('Install') {
+      steps {
+        // npm ci uses the lockfile for reproducible dependencies on a clean agent.
+        sh 'npm ci'
+        // Install Chromium and the operating-system libraries it requires.
+        sh 'npx playwright install --with-deps chromium'
+      }
+    }
+
+    stage('Test') {
+      steps {
+        // Make the selected environment available to Playwright's baseURL configuration.
+        withEnv(["BASE_URL=${params.BASE_URL}"]) {
+          // Run only the Chromium project and filter tests by the Jenkins-selected tag.
+          sh "npx playwright test --project=chromium --grep ${params.TEST_TAG}"
+        }
+      }
+    }
+  }
+
+  post {
+    // Archive diagnostics after success or failure so reports and evidence remain accessible.
+    always {
+      archiveArtifacts artifacts: 'playwright-report/**, test-results/**', allowEmptyArchive: true
+    }
+  }
+}

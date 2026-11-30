@@ -1,0 +1,35 @@
+# Start this pipeline automatically whenever changes are pushed to main.
+trigger:
+  - main
+
+# Use a fresh Ubuntu-hosted agent so browser and operating-system dependencies are controlled here.
+pool:
+  vmImage: 'ubuntu-latest'
+
+steps:
+  # Install Node.js because npm, npx, and the Playwright package require it.
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '22.x'
+    displayName: 'Install Node.js'
+
+  # Perform a clean dependency install, then add Chromium and its Linux system dependencies.
+  - script: |
+      npm ci
+      npx playwright install --with-deps chromium
+    displayName: 'Install dependencies & Playwright Chromium'
+
+  # Run the Chromium project on an Azure-hosted agent.
+  - script: npx playwright test --project=chromium
+    env:
+      # Pass the pipeline variable to Playwright for selecting the target application URL.
+      BASE_URL: $(BASE_URL)
+    displayName: 'Run Playwright tests'
+
+  # Publish the HTML report even when tests fail, making test diagnostics available in Azure.
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: 'playwright-report'
+      artifact: 'playwright-report'
+    displayName: 'Publish Playwright HTML Report'
