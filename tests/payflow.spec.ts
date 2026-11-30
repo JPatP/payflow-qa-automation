@@ -10,10 +10,24 @@ test.describe('PayFlow QA Lab — UI, API & Network Suite', () => {
   });
 
   // Confirms that an authenticated shopper can add an item and update the cart badge.
-  test('@smoke @regression Authenticated session adds item to cart', async ({ authenticatedSession }) => {
-    const { page } = authenticatedSession;
-    await page.locator('[data-test="add-to-cart-sauce-labs-backpack"]').click();
-    await expect(page.locator('.shopping_cart_badge')).toHaveText('1');
+  test('@smoke @regression Authenticated session adds item to cart', async ({
+    authenticatedSession,
+    inventoryPage,
+  }) => {
+    await inventoryPage.addBackpackToCart();
+    await inventoryPage.expectCartBadgeCount(1);
+  });
+
+  test('@regression Removing an item empties the cart and clears its badge', async ({
+    authenticatedSession,
+    inventoryPage,
+    cartPage,
+  }) => {
+    await inventoryPage.addBackpackToCart();
+    await inventoryPage.openCart();
+    await cartPage.removeBackpack();
+    await inventoryPage.expectCartBadgeAbsent();
+    await cartPage.expectEmpty();
   });
 
   // Creates a synthetic order record, verifies the POST payload response, and GETs a seeded record.

@@ -1,9 +1,13 @@
 import { test as base, expect } from '@playwright/test';
+import { CartPage } from '../pages/CartPage';
+import { InventoryPage } from '../pages/InventoryPage';
 import { LoginPage } from '../pages/LoginPage';
 import { ApiClient } from '../utils/APIClient';
 
 // Custom fixtures shared by tests across the payment flow.
 type PayFlowFixtures = {
+  cartPage: CartPage;
+  inventoryPage: InventoryPage;
   loginPage: LoginPage;
   apiClient: ApiClient;
   authenticatedSession: LoginPage;
@@ -11,6 +15,14 @@ type PayFlowFixtures = {
 
 // Extend Playwright's base test with page objects and preconfigured API access.
 export const test = base.extend<PayFlowFixtures>({
+  cartPage: async ({ page }, use) => {
+    await use(new CartPage(page));
+  },
+
+  inventoryPage: async ({ page }, use) => {
+    await use(new InventoryPage(page));
+  },
+
   // Provides a LoginPage instance bound to the current Playwright page.
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));
